@@ -1,98 +1,166 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { LinearGradient } from "expo-linear-gradient";
+import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import { useCity } from "../../hooks/useCity";
+import { useLocation } from "../../hooks/useLocation";
+import { useWeather } from "../../hooks/useWeather";
 
-export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+import GlassCard from "../../components/GlassCard";
+import { getWeatherIcon } from "../../utils/weatherIcon";
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
-  );
+import { useLocalSearchParams } from "expo-router";
+
+interface HourlyItem {
+  time: string;
+  index: number;
 }
 
-const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
-});
+export default function HomeScreen() {
+  const { location } = useLocation();
+  const params = useLocalSearchParams();
+
+  const lat = params.lat ? Number(params.lat) : location?.latitude;
+
+  const lon = params.lon ? Number(params.lon) : location?.longitude;
+
+  const cityName = params.city as string | undefined;
+
+  const { weather, loading } = useWeather(lat, lon);
+  const city = useCity(lat, lon);
+
+  if (!lat || !lon || loading || !weather) {
+    return (
+      <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
+        <ActivityIndicator size="large" />
+      </View>
+    );
+  }
+
+  const current = weather?.current_weather;
+  const hourly = weather?.hourly || {};
+  const daily = weather?.daily || {};
+
+  const now = new Date().getTime();
+
+  const closestIndex =
+    hourly?.time?.findIndex((time: string) => {
+      const hourTime = new Date(time).getTime();
+      return hourTime >= now;
+    }) ?? -1;
+
+  return (
+    <LinearGradient colors={["#667eea", "#764ba2"]} style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={{ padding: 20 }}>
+        <Text
+          style={{
+            fontSize: 28,
+            color: "#fff",
+            textAlign: "center",
+            marginTop: 40,
+          }}>
+          {cityName || city || "Unknown Location"}
+        </Text>
+
+        <Text style={{ fontSize: 80, textAlign: "center" }}>
+          {current?.weathercode !== undefined
+            ? getWeatherIcon(current.weathercode, current?.is_day ?? 1)
+            : "🌤"}
+        </Text>
+        <Text
+          style={{
+            fontSize: 60,
+            textAlign: "center",
+            color: "#fff",
+            fontWeight: "bold",
+          }}>
+          {current?.temperature ?? "--"}°
+        </Text>
+
+        <GlassCard>
+          <Text style={{ color: "#fff", fontSize: 18 }}>
+            🌧 Humidity: {hourly?.relative_humidity_2m?.[0] ?? "--"}%
+          </Text>
+
+          <Text style={{ color: "#fff", marginTop: 10 }}>
+            💨 Wind: {current?.windspeed ?? "--"} km/h
+          </Text>
+        </GlassCard>
+
+        <GlassCard>
+          <Text style={{ color: "#fff" }}>
+            🌅 Sunrise: {daily?.sunrise?.[0]?.split("T")[1] ?? "--"}
+          </Text>
+
+          <Text style={{ color: "#fff", marginTop: 10 }}>
+            🌇 Sunset: {daily?.sunset?.[0]?.split("T")[1] ?? "--"}
+          </Text>
+        </GlassCard>
+
+        <Text
+          style={{
+            color: "#fff",
+            fontSize: 20,
+            marginTop: 25,
+          }}>
+          Hourly Forecast
+        </Text>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ marginTop: 10 }}>
+          {hourly?.time
+            ?.map(
+              (time: string, index: number): HourlyItem => ({
+                time,
+                index,
+              }),
+            )
+            ?.filter((item: HourlyItem) => new Date(item.time) >= new Date())
+            ?.slice(0, 12)
+            ?.map((item: HourlyItem) => {
+              const hour = item.time.split("T")[1]?.slice(0, 5);
+
+              const isNow = item.index === closestIndex;
+
+              return (
+                <View
+                  key={item.index}
+                  style={{
+                    backgroundColor: isNow
+                      ? "rgba(255,255,255,0.4)"
+                      : "rgba(255,255,255,0.15)",
+                    padding: 14,
+                    borderRadius: 20,
+                    alignItems: "center",
+                    marginRight: 12,
+                    width: 70,
+                    borderWidth: isNow ? 2 : 0,
+                    borderColor: "#fff",
+                  }}>
+                  {isNow && (
+                    <Text style={{ color: "#fff", fontSize: 10 }}>Now</Text>
+                  )}
+
+                  <Text style={{ color: "#fff", fontSize: 14 }}>{hour}</Text>
+
+                  <Text style={{ fontSize: 28, marginVertical: 5 }}>
+                    {getWeatherIcon(hourly?.weathercode?.[item.index])}
+                  </Text>
+
+                  <Text
+                    style={{
+                      color: "#fff",
+                      fontSize: 16,
+                      fontWeight: "600",
+                    }}>
+                    {hourly?.temperature_2m?.[item.index] ?? "--"}°
+                  </Text>
+                </View>
+              );
+            })}
+        </ScrollView>
+      </ScrollView>
+    </LinearGradient>
+  );
+}
